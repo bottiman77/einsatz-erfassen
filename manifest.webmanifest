@@ -1,0 +1,15 @@
+{
+  "name": "Einsatz erfassen",
+  "short_name": "Einsatz",
+  "display": "standalone",
+  "background_color": "#eef0f3",
+  "theme_color": "#b3121d",
+  "lang": "de",
+  "icons": [
+    {
+      "src": "symbol.png",
+      "sizes": "900x900",
+      "type": "image/png"
+    }
+  ]
+}
