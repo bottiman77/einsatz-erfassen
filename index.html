@@ -72,6 +72,7 @@ td.zahl{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;white
 .mikro.hoert{background:#b3121d;animation:puls 1s infinite}
 @keyframes puls{50%{box-shadow:0 0 0 7px #b3121d33}}
 .hinweisbox{background:#f3f4f6;border-radius:8px;padding:9px 12px;font-size:13px;color:#636a75}
+input.zeit.falsch{border:2px solid #c0141f!important;background:#fde8e8!important;color:#8f0e16}
 
 main{max-width:460px;margin:0 auto;padding:0 10px 100px}
 header{position:sticky;top:0;background:#b3121d;color:#fff;padding:10px 14px;margin:0 -10px 10px;z-index:30}
@@ -202,6 +203,7 @@ canvas{display:block;width:100%!important;height:auto!important}
   <p class="hinweis"><b>So kommt der Einsatz an den PC.</b> Der Code ist verschlüsselt, nur das Programm am PC kann ihn öffnen. Der Klartext ist auf diesem Handy gelöscht.</p>
   <button type="button" class="btn haupt gross" id="b-pc" onclick="anPc()">📶 An PC senden (WLAN)</button>
   <div class="karte" id="sucher" hidden style="margin-top:8px"><video id="bildschirm" autoplay muted playsinline style="width:100%;border-radius:10px"></video><p class="hinweis" id="sm">Den QR-Code auf dem PC-Bildschirm ansehen (dort „Vom Handy übernehmen“).</p><button type="button" class="btn neben" onclick="sucherZu()">Abbrechen</button></div>
+  <button type="button" class="btn neben" id="b-mail" onclick="mailen()" hidden></button>
   <button type="button" class="btn neben" onclick="teilen()">📤 Teilen (WhatsApp, Mail …)</button>
   <button type="button" class="btn neben" onclick="bildSpeichern()">💾 Code als Bild speichern</button>
   <button type="button" class="btn neben" onclick="kopieren()">📋 Code als Text kopieren</button>
@@ -10408,6 +10410,11 @@ const zeitform=v=>{const d=v.replace(/\D/g,'');if(!d)return'';let h,m;if(d.lengt
 // „26“ im Datumsfeld meint 2026
 document.addEventListener('change',e=>{if(e.target.dataset?.f=='datum'&&/^00\d\d-/.test(e.target.value))e.target.value='20'+e.target.value.slice(2)},true);
 document.addEventListener('change',e=>{if(e.target.classList.contains('zeit')){e.target.value=zeitform(e.target.value);if(['meldzeit','zeit'].includes(e.target.dataset.f))alarmNachziehen();else{bestaetigt(e.target);rechne()}geaendert()}});
+/* ungültige Uhrzeiten rot anzeigen statt stillschweigend nicht zu rechnen */
+const zeitFalsch=v=>!!v&&min(v)==null;
+const pruefeZeit=i=>i.classList.toggle('falsch',zeitFalsch(i.value));
+document.addEventListener('input',e=>{if(e.target.classList.contains('zeit'))e.target.classList.remove('falsch')},true);
+document.addEventListener('change',e=>{if(e.target.classList.contains('zeit'))setTimeout(()=>{pruefeZeit(e.target);if(zeitFalsch(e.target.value))toast('⚠️ „'+e.target.value+'“ ist keine Uhrzeit. Bitte z. B. 1808 eingeben.')})});
 const alarm=()=>zeitform(feld('meldzeit').value||feld('zeit').value);
 /* Automatisch eingefügte Zeiten bleiben markiert, bis sie geändert oder bestätigt sind */
 const markiere=i=>{i.dataset.vor=1;i.classList.add('autozeit');i.classList.remove('fehlt')};
@@ -10417,7 +10424,7 @@ function fzDazu(n){neuesFz(n,alarm());const i=fz.lastElementChild.querySelector(
 /* Alarmzeit nachgetragen oder geändert: leere und vorbelegte „Ausgerückt“-Felder ziehen mit */
 function alarmNachziehen(){const t=alarm();if(!t)return;$$('#fz tr').forEach(tr=>{const i=tr.querySelector('.zeit');if(!i.value||i.dataset.vor){i.value=t;markiere(i)}});rechne()}
 function neuesFz(n,a='',b='',c='',s=''){const tr=document.createElement('tr');
-  tr.innerHTML=`<td data-t="Fahrzeug"><select><option value="">– wählen –</option>${[...new Set([...fzAlle,...(n?[n]:[])])].map(f=>`<option${f==n?' selected':''}>${esc(f)}</option>`).join('')}</select></td>`+[['Ausgerückt',a],['Eingetroffen',b],['Eingerückt',c]].map(([t,v])=>`<td data-t="${t}"><input class="zeit" inputmode="numeric" value="${esc(v)}" placeholder="hhmm" title="Doppelklick: jetzt"></td>`).join('')+`<td data-t="Stärke"><input class="st" type="number" min="0" value="${esc(s)}"></td><td data-t="Einsatzzeit" class="zahl"></td><td><button type="button" class="btn klein" title="Zeile entfernen">✕</button></td>`;
+  tr.innerHTML=`<td data-t="Fahrzeug"><select><option value="">– wählen –</option>${[...new Set([...fzAlle,...(n?[n]:[])])].map(f=>`<option${f==n?' selected':''}>${esc(f)}</option>`).join('')}</select></td>`+[['Ausgerückt',a],['Eingetroffen',b],['Eingerückt',c]].map(([t,v])=>`<td data-t="${t}"><input class="zeit" inputmode="numeric" maxlength="5" value="${esc(v)}" placeholder="hhmm" title="Doppelklick: jetzt"></td>`).join('')+`<td data-t="Stärke"><input class="st" type="number" inputmode="numeric" pattern="[0-9]*" min="0" value="${esc(s)}"></td><td data-t="Einsatzzeit" class="zahl"></td><td><button type="button" class="btn klein" title="Zeile entfernen">✕</button></td>`;
   tr.querySelector('button').onclick=()=>{tr.remove();rechne();geaendert()};tr.oninput=rechne;
   tr.querySelectorAll('.zeit').forEach(i=>{i.addEventListener('input',()=>{bestaetigt(i);rechne()});i.ondblclick=()=>{i.value=new Date().toTimeString().slice(0,5);bestaetigt(i);rechne();geaendert()}});
   fz.append(tr);rechne()}
@@ -10503,15 +10510,18 @@ function setzeWerte(d){
   $$('.kachel').forEach(k=>k.classList.toggle('an',!!d.art?.includes(k.dataset.art)));
   $$('#zaehler b').forEach((b,i)=>b.textContent=d.pers?.[i]??0);
   fz.innerHTML='';(d.fz||[]).forEach(z=>{neuesFz(...z.slice(0,4),z[4]||'');[...(z[5]||'')].forEach(k=>markiere(fz.lastElementChild.querySelectorAll('.zeit')[k]))});
-  rechne();bausteine_zeigen();
+  $$('.zeit').forEach(pruefeZeit);rechne();bausteine_zeigen();
 }
 /* Neuer Bericht: was man schon weiß, steht da */
 const leerBericht=()=>({f:{datum:heute(),plz:vorgaben.plz,ort:vorgaben.ort,ortdatum:vorgaben.ort+', '+deDatum(heute()),unfall:'Nein'}});
 
 /* Pflichtfelder – live geprüft */
 const PFLICHT=[['ils','ILS-Auftragsnummer',0],['datum','Datum der Meldung',0],['zeit','Uhrzeit (Anruf)',0],['stichwort','Stichwort',0],['str','Straße',1],['lage','Lage',3],['mass','Maßnahmen',3],['el','Einsatzleiter/in',3]];
+const ZEITEN=[['zeit','Uhrzeit (Anruf)'],['meldzeit','Alarmierung um']];
+const falscheZeiten=d=>[...ZEITEN.filter(([k])=>zeitFalsch(d.f[k])).map(([k,n])=>({k,n:'Ungültige Uhrzeit: '+n,s:0,falsch:1})),
+  ...(d.fz.some(z=>z.slice(1,4).some(zeitFalsch))?[{n:'Ungültige Uhrzeit bei den Fahrzeugen',s:2,falsch:1}]:[])];
 function fehlendes(d){
-  const f=PFLICHT.filter(([k])=>!d.f[k]).map(([k,n,s])=>({k,n,s}));
+  const f=[...falscheZeiten(d),...PFLICHT.filter(([k])=>!d.f[k]).map(([k,n,s])=>({k,n,s}))];
   if(!d.art.length)f.push({n:'Art des Einsatzes',s:0});
   if(!d.fz.length)f.push({n:'mindestens ein Fahrzeug',s:2});
   else if(d.fz.some(z=>!z[0]||!z[1]||!z[3]||!z[4]))f.push({n:'Fahrzeuge: Name, Ausgerückt, Eingerückt, Stärke',s:2});
@@ -10562,7 +10572,7 @@ document.addEventListener('schritt',()=>{if(akt==4)zeigeFehlendes(offen)});
 
 /* leere Angaben weglassen, damit der Code klein bleibt */
 function uebergabe(){const d=werte();d.f=Object.fromEntries(Object.entries(d.f).filter(([,v])=>v));return d}
-async function zeigeCode(code){await QRCode.toCanvas(qr,code,{errorCorrectionLevel:'M',margin:2,width:900});qr.dataset.code=code;qr.toBlob(b=>{codeBild=new File([b],'Einsatz-Code.png',{type:'image/png'})});f.hidden=true;fertig.hidden=false;leiste.hidden=true;$('#schritte').hidden=true;stand.textContent='Bereit zur Übergabe';scrollTo(0,0)}
+async function zeigeCode(code){if(K.mail){$('#b-mail').hidden=false;$('#b-mail').textContent='✉️ Per Mail an '+K.mail}await QRCode.toCanvas(qr,code,{errorCorrectionLevel:'M',margin:2,width:900});qr.dataset.code=code;qr.toBlob(b=>{codeBild=new File([b],'Einsatz-Code.png',{type:'image/png'})});f.hidden=true;fertig.hidden=false;leiste.hidden=true;$('#schritte').hidden=true;stand.textContent='Bereit zur Übergabe';scrollTo(0,0)}
 /* Übergabe: an den PC im WLAN, teilen, speichern, kopieren */
 let codeBild=null,strom=null;
 /* nur Adressen aus dem eigenen Netz, so wie sie der PC anzeigt */
@@ -10580,6 +10590,8 @@ async function anPc(){
       if(t)sm.textContent='Das ist nicht der Code vom PC-Programm.'}
     setTimeout(lesen,200)};lesen();
 }
+const anMail=()=>'mailto:'+encodeURIComponent(K.mail).replace('%40','@')+'?subject='+encodeURIComponent('Einsatz-Code')+'&body='+qr.dataset.code;
+function mailen(){location.href=anMail()}
 async function teilen(){
   const d={files:[codeBild],title:'Einsatz-Code'};
   try{await navigator.share(codeBild&&navigator.canShare?.(d)?d:{title:'Einsatz-Code',text:qr.dataset.code})}
@@ -10589,6 +10601,7 @@ function bildSpeichern(){const a=document.createElement('a');a.href=qr.toDataURL
 async function kopieren(){try{await navigator.clipboard.writeText(qr.dataset.code);toastZeigen('✓ Code kopiert')}catch(e){toastZeigen('Kopieren nicht möglich')}}
 function toastZeigen(t){toast.textContent=t;toast.style.display='block';setTimeout(()=>toast.style.display='',2500)}
 async function abschliessen(){
+  const f_=falscheZeiten(werte());if(f_.length){alert(f_.map(x=>x.n).join('\n')+'\n\nBitte erst berichtigen.');return schritt(f_[0].s)}
   zu_=true;await kette;
   let code;
   try{code=await versiegeln(uebergabe(),K.k);await zeigeCode(code)}
